@@ -18,6 +18,8 @@ git -C "$repo" fetch -q origin main && git -C "$repo" show origin/main:docs/guid
 
 Marp・Quarto などの変換は使わず、pptx を直接扱う。
 
+- **ゼミ資料は final を直接編集するのが通常**: `~/slides-maker/<日付>/final/<日付>.pptx` を直接直す（章フォルダ＋`merge.py` は発表相手ごとに章を入れ替えたいときだけ）。雛形は `tools/new_seminar.py 前回 新`（前回の final を写して表紙の日付だけ変える）を `researchctl run` で実行する。直す前に `final/backup/<日時>-before-<何を>.pptx` に写す。手順は `~/slides-maker/rule.md`。
+
 - **編集**: python-pptx のスクリプトを書く。デッキに合わせたフォント・色・表の書き方は、作業フォルダの `slidelib.py` のような共通モジュールにまとめ、スライドごとに書き直さない。
 - **結合・非表示スライドの照合・見た目の確認**: Windows の PowerPoint 本体を pywin32（COM）で動かす。編集したスライドは画像に書き出して開き、文字のはみ出し・豆腐・18pt 未満が無いかを目で確かめる。
 - **Issue の読み取り**: WSL の `gh`。
