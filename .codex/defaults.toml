@@ -1,1 +1,2 @@
 model = "gpt-6.2-sol"
+check_for_update_on_startup = false

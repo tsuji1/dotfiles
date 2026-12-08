@@ -276,9 +276,13 @@ Write-ProfileLoader (Join-Path $DocumentsDirectory 'WindowsPowerShell\Microsoft.
 
 # Never replace agent home directories: they also contain credentials and sessions.
 $codexConfig = Join-Path $HomeDirectory '.codex\config.toml'
-$codexDefault = [IO.File]::ReadAllText((Join-Path $DotDirectory '.codex\defaults.toml')).Trim()
-if ($codexDefault -cnotmatch '^model = "[a-zA-Z0-9._-]+"$') {
-    throw 'Expected a single model assignment in .codex/defaults.toml.'
+$defaults = [IO.File]::ReadAllText((Join-Path $DotDirectory '.codex\defaults.toml')).Trim()
+if ($defaults -cnotmatch '^(model = "[a-zA-Z0-9._-]+")\r?\n(check_for_update_on_startup = (?:true|false))$') {
+    throw 'Expected model and check_for_update_on_startup in .codex/defaults.toml.'
+}
+$rootDefaults = [ordered]@{
+    model = @{ Value = $Matches[1]; Pattern = '"[a-zA-Z0-9._-]+"|''[a-zA-Z0-9._-]+''' }
+    check_for_update_on_startup = @{ Value = $Matches[2]; Pattern = 'true|false' }
 }
 $codexItem = Get-Item -LiteralPath $codexConfig -Force -ErrorAction SilentlyContinue
 $codexLink = $codexItem -and $codexItem.LinkType
@@ -287,25 +291,27 @@ $existing = if (Test-Path -LiteralPath $codexConfig -PathType Leaf) {
 } else { '' }
 $newline = if ($existing.Contains("`r`n")) { "`r`n" } else { "`n" }
 $lines = [regex]::Split($existing, '\r?\n')
-$modelIndex = -1
-for ($index = 0; $index -lt $lines.Length; $index++) {
-    if ($lines[$index] -match '^\s*\[') { break }
-    if ($lines[$index] -cmatch '^\s*(model|"model"|''model'')\s*=') {
-        if ($lines[$index] -cnotmatch '^\s*(model|"model"|''model'')\s*=\s*("[a-zA-Z0-9._-]+"|''[a-zA-Z0-9._-]+'')(\s*#.*|\s*)$') {
-            throw 'Expected a single-line model ID in the local Codex config.'
+$missingDefaults = foreach ($key in $rootDefaults.Keys) {
+    $setting = $rootDefaults[$key]
+    $assignment = '^([ \t]*)(?:{0}|"{0}"|''{0}'')[ \t]*=' -f $key
+    $pattern = $assignment + '[ \t]*(?:' + $setting.Pattern + ')(?=[ \t]*(?:#|$))'
+    $found = $false
+    for ($index = 0; $index -lt $lines.Length; $index++) {
+        if ($lines[$index] -match '^\s*\[') { break }
+        if ($lines[$index] -cmatch $assignment) {
+            if ($lines[$index] -cnotmatch $pattern) {
+                throw "Unsupported value for $key in the local Codex config."
+            }
+            $lines[$index] = $lines[$index] -creplace $pattern, ('${1}' + $setting.Value)
+            $found = $true
+            break
         }
-        $modelIndex = $index
-        break
     }
+    if (-not $found) { $setting.Value }
 }
-if ($modelIndex -ge 0) {
-    $lines[$modelIndex] = $lines[$modelIndex] -creplace '^(\s*)(model|"model"|''model'')\s*=\s*("[a-zA-Z0-9._-]+"|''[a-zA-Z0-9._-]+'')', ('${1}' + $codexDefault)
-    $updated = $lines -join $newline
-} else {
-    $updated = $codexDefault + $newline + $existing
-}
+$updated = (@($missingDefaults | Where-Object { $_ }) + $lines) -join $newline
 if (($updated -cne $existing -or $codexLink) -and
-    $PSCmdlet.ShouldProcess($codexConfig, 'Apply shared Codex model')) {
+    $PSCmdlet.ShouldProcess($codexConfig, 'Apply shared Codex settings')) {
     $directory = Split-Path -Parent $codexConfig
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     $temporary = Join-Path $directory ([IO.Path]::GetRandomFileName())

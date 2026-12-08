@@ -18,7 +18,7 @@ kubectl = "latest"
 
 # AI CLI
 "npm:@anthropic-ai/claude-code" = { version = "latest", allow_builds = true } # claude
-"npm:@openai/codex" = "latest"             # codex
+"npm:@openai/codex" = { version = "latest", auto_update = "24h" } # codex
 "npm:@github/copilot" = "latest"           # copilot (Node 22 以上が必要)
 "npm:opencode-ai" = "latest"               # opencode
 # agy (Antigravity CLI) は npm 等で配布されていないので .bin/os/*.sh の公式インストーラーで入れる
@@ -44,7 +44,7 @@ stylua = "latest"
 ruff = "latest"
 "go:mvdan.cc/gofumpt" = "latest"
 "go:golang.org/x/tools/cmd/goimports" = "latest"
-"github:agent-of-empires/agent-of-empires" = { version = "latest", rename_exe = "aoe" }
+"github:agent-of-empires/agent-of-empires" = { version = "latest", rename_exe = "aoe", os = ["linux", "macos"] }
 
 [settings]
 # .nvmrc や .python-version なども読む

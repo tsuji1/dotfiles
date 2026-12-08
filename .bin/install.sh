@@ -40,17 +40,18 @@ link_agent_settings() {
     local dotdir="$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)")"
     local backup="$HOME/.dotbackup/agent-settings/$(date +%Y%m%d%H%M%S)-$$"
     local relative source dest
-    local config="$HOME/.codex/config.toml" model input temporary
-    model="$(cat "$dotdir/.codex/defaults.toml")"
-    if ! [[ "$model" =~ ^model\ =\ \"[a-zA-Z0-9._-]+\"$ ]]; then
-        echo 'Expected a single model assignment in .codex/defaults.toml.' >&2
+    local config="$HOME/.codex/config.toml" model update_check input temporary
+    model="$(sed -n '1{s/\r$//;p;}' "$dotdir/.codex/defaults.toml")"
+    update_check="$(sed -n '/^check_for_update_on_startup = /{s/\r$//;p;}' "$dotdir/.codex/defaults.toml")"
+    if ! [[ "$model" =~ ^model\ =\ \"[a-zA-Z0-9._-]+\"$ && "$update_check" =~ ^check_for_update_on_startup\ =\ (true|false)$ ]]; then
+        echo 'Expected model and check_for_update_on_startup in .codex/defaults.toml.' >&2
         return 1
     fi
     mkdir -p "$(dirname "$config")"
     input=/dev/null
     if [[ -f "$config" ]]; then input="$config"; fi
     temporary="$(mktemp "$HOME/.codex/.config.XXXXXXXX")"
-    if ! awk -v model="$model" '
+    if ! awk -v model="$model" -v update_check="$update_check" '
         BEGIN { quote = sprintf("%c", 39); key = "(model|\"model\"|" quote "model" quote ")" }
         !table && /^[[:space:]]*\[/ { table = 1 }
         !table && $0 ~ ("^[[:space:]]*" key "[[:space:]]*=") {
@@ -59,9 +60,19 @@ link_agent_settings() {
             sub(assignment, model)
             found = 1
         }
+        !table {
+            update_key = "(check_for_update_on_startup|\"check_for_update_on_startup\"|" quote "check_for_update_on_startup" quote ")"
+            if ($0 ~ ("^[[:space:]]*" update_key "[[:space:]]*=")) {
+                assignment = update_key "[[:space:]]*=[[:space:]]*(true|false)"
+                if ($0 !~ ("^[[:space:]]*" assignment "([[:space:]]*#.*|[[:space:]]*)$")) exit 1
+                sub(assignment, update_check)
+                update_found = 1
+            }
+        }
         { lines[NR] = $0 }
         END {
             if (!found) print model
+            if (!update_found) print update_check
             for (i = 1; i <= NR; i++) print lines[i]
         }
     ' "$input" > "$temporary"; then
